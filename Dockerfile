@@ -1,21 +1,42 @@
-FROM ocaml/opam:debian-11
+FROM alpine:3.20 AS builder
 
-# Installer outils de build
-RUN sudo apt-get update && sudo apt-get install -y make m4 libev-dev pkg-config
+RUN apk add --no-cache \
+    ocaml \
+    ocaml-findlib \
+    make \
+    m4 \
+    gmp-dev \
+    bash \
+    gcc \
+    musl-dev \
+    libc-dev
 
-# Installer dune et opium
-RUN opam install -y dune opium
-
-# Créer un dossier pour l'app
 WORKDIR /app
 
-# Copier les sources
 COPY . .
 
-# Compiler
-RUN eval $(opam env) && dune build
+RUN make clean && make
 
-# Railway fournit PORT automatiquement
+FROM alpine:3.20
 
-# Lancer l'app
-CMD ["_build/default/server.exe"]
+WORKDIR /app
+
+#COPY --from=builder /app/marina .
+#
+#ENTRYPOINT ["./marina"]
+RUN apk add --no-cache python3 py3-pip
+
+RUN python3 -m venv /venv
+ENV PATH="/venv/bin:$PATH"
+
+RUN pip install --no-cache-dir flask
+
+COPY --from=builder /app/marina .
+
+COPY server.py .
+
+COPY templates/ templates/
+
+EXPOSE 8080
+
+CMD ["python", "server.py"]
